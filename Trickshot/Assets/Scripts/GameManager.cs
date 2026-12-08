@@ -1,8 +1,10 @@
 using System.Collections;
-using UnityEngine;
-using UnityEngine.InputSystem;
 using Unity.Cinemachine;
+using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using TMPro;
 
 public class GameManager : MonoBehaviour
 {
@@ -34,6 +36,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] private Vector3 cameraOffset;
 
     [SerializeField] private ScoreManager scoreManager;
+    [SerializeField] private OutOfBoundsManager oobManager;
     [SerializeField] private CinemachineThirdPersonFollow thirdPersonFollow;
 
     private Quaternion startingSpawnRotation;
@@ -55,11 +58,25 @@ public class GameManager : MonoBehaviour
 
     [SerializeField] private GameObject resultsPanel;
     [SerializeField] private GameObject crosshair;
+    [SerializeField] private GameObject radialIndicatorUI;
+    [SerializeField] private GameObject WinScreen;
+    [SerializeField] private GameObject LoseScreen;
+    [SerializeField] private GameObject BulletBonus;
 
     public GameObject SpeedEffect;
 
     [SerializeField] private GameObject continueButton;
+    [SerializeField] private GameObject WinContinueButton;
+    [SerializeField] private GameObject LoseContinueButton;
     private bool blockShootInput;
+
+    public bool momKill = false;
+    public bool allTargetsHit = false;
+
+    public TMP_Text ScoreTotalWin;
+    public TMP_Text ScoreTotalLose;
+    public TMP_Text ScoreTotalBonus;
+    public TMP_Text lifeCounter;
 
     public enum PlayerState
     {
@@ -73,6 +90,10 @@ public class GameManager : MonoBehaviour
     [SerializeField] private CameraTarget cameraTarget;
 
 
+    [SerializeField] private int lifeCount = 3;
+    public bool threeStarsEarned = false;
+
+
     void Start()
     {
         shootAction = InputSystem.actions.FindAction("Shoot");
@@ -81,6 +102,9 @@ public class GameManager : MonoBehaviour
         startingSpawnRotation = respawnPoint.rotation;
         resultsPanel.SetActive(false);
         crosshair.SetActive(true);
+        radialIndicatorUI.SetActive(false);
+
+        lifeCounter.text = "x" + lifeCount.ToString();
 
         currentState = PlayerState.Aim;
     }
@@ -142,8 +166,11 @@ public class GameManager : MonoBehaviour
         if (!cameraSet)
         {
             crosshair.SetActive(true);
+            radialIndicatorUI.SetActive(false);
             aimYaw = 0f;
             aimTilt = 0f;
+
+            oobManager.ExitOutOfBounds();
 
             respawnPoint.rotation = startingSpawnRotation;
 
@@ -159,6 +186,9 @@ public class GameManager : MonoBehaviour
         if (ShootPressed)
         {
             cameraSet = false;
+
+            lifeCount--;
+            lifeCounter.text = "x" + lifeCount.ToString();
 
             thirdPersonFollow.Damping = new Vector3(0f, 0f, 1f);
 
@@ -176,6 +206,7 @@ public class GameManager : MonoBehaviour
             bulletSpawned = false;
 
             SpeedEffect.SetActive(true);
+            radialIndicatorUI.SetActive(true);
 
             GameObject newBullet = Instantiate(bulletPrefab, respawnPoint.position, respawnPoint.rotation);
             
@@ -199,6 +230,7 @@ public class GameManager : MonoBehaviour
 
     void HitState(bool ShootPressed)
     {
+        radialIndicatorUI.SetActive(false);
 
         fallTimer += Time.deltaTime;
 
@@ -207,10 +239,37 @@ public class GameManager : MonoBehaviour
 
         if (fallTimer >= maxFallTime || bulletStopped)
         {
-            if (!resultsReady)
+            //game over if hit mom, or 0 lives and no 3 stars
+            if (!resultsReady && (momKill || (lifeCount <= 0 && !threeStarsEarned)))
+            {
+                resultsReady = true;
+                lifeCount = 0;
+                GameOver();
+                return;
+            }
+
+            //win if 3 stars earned and life counter 0
+            if (!resultsReady && lifeCount <= 0 && !momKill && threeStarsEarned)
+            {
+                resultsReady = true;
+                YouWin();
+                return;
+            }
+
+            //win if 3 stars earned and all targets hit and lives is above 0
+            if (!resultsReady && lifeCount > 0 && !momKill && threeStarsEarned && allTargetsHit)
+            {
+                resultsReady = true;
+                WinBonus();
+                return;
+            }
+
+            //if lifecounter not 0, then continue
+            if (!resultsReady && lifeCount > 0 && !momKill && !allTargetsHit)
             {
                 resultsReady = true;
                 ShowResults();
+                return;
             }
         }
     }
@@ -220,6 +279,40 @@ public class GameManager : MonoBehaviour
         resultsPanel.SetActive(true);
 
         EventSystem.current.SetSelectedGameObject(continueButton);
+    }
+
+    int GetFinalScore()
+    {
+        return scoreManager.scoreTotal + scoreManager.scoreTotalRun;
+    }
+
+    void YouWin()
+    {
+        ScoreTotalWin.text = GetFinalScore().ToString();
+
+        WinScreen.SetActive(true);
+        EventSystem.current.SetSelectedGameObject(WinContinueButton);
+    }
+
+    void GameOver()
+    {
+        ScoreTotalLose.text = GetFinalScore().ToString();
+
+        LoseScreen.SetActive(true);
+        EventSystem.current.SetSelectedGameObject(LoseContinueButton);
+    }
+
+    void WinBonus()
+    {
+        int bonus = lifeCount * 500;
+        int totalBonus = GetFinalScore() + bonus;
+
+        ScoreTotalWin.text = totalBonus.ToString();
+        ScoreTotalBonus.text = bonus.ToString();
+
+        WinScreen.SetActive(true);
+        BulletBonus.SetActive(true);
+        EventSystem.current.SetSelectedGameObject(WinContinueButton);
     }
 
     public void Continue()

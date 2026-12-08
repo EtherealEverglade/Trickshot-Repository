@@ -1,6 +1,8 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 public class SceneController : MonoBehaviour
 {
@@ -10,20 +12,29 @@ public class SceneController : MonoBehaviour
     [SerializeField] private GameObject winLose;
 
     [SerializeField] private GameObject pauseMenu;
+    [ SerializeField] private GameObject continueButton;
+
+    private InputAction PauseAction;
+    private bool PausePressed;
 
     public void Start()
     {
         controlsScreen.SetActive(true);
         howTo.SetActive(false);
         winLose.SetActive(false);
+        pauseMenu.SetActive(false);
+
+        PauseAction = InputSystem.actions.FindAction("Pause");
 
         Time.timeScale = 1f;
-        pauseMenu.SetActive(false);
+        
     }
 
     private void Update()
     {
-        if (Keyboard.current.escapeKey.wasPressedThisFrame)
+        PausePressed = PauseAction.WasPressedThisFrame();
+
+        if (PausePressed)
         {
             if (pauseMenu.activeSelf)
             {
@@ -71,12 +82,17 @@ public class SceneController : MonoBehaviour
     {
         pauseMenu.SetActive(true);
         Time.timeScale = 0f;
+
+        EventSystem.current.SetSelectedGameObject(null);
+        EventSystem.current.SetSelectedGameObject(continueButton);
     }
 
     public void ResumeGame()
     {
         pauseMenu.SetActive(false);
         Time.timeScale = 1f;
+
+        EventSystem.current.SetSelectedGameObject(null);
     }
 
     public void ControlsScreen()
