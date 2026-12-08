@@ -1,6 +1,11 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
 
 public class BulletScript : MonoBehaviour
 {
@@ -8,7 +13,7 @@ public class BulletScript : MonoBehaviour
     private InputAction myMoveAction;
     private InputAction LTurnAction;
     private InputAction RTurnAction;
-    private InputAction dodgeAction;
+    //private InputAction dodgeAction;
     private InputAction dashAction;
     //private InputAction shootAction;
 
@@ -24,12 +29,12 @@ public class BulletScript : MonoBehaviour
 
     //private bool ShootPressed;
 
-    private float bulletSpeed = 50f;
-    private float normalSpeed = 50f; 
+    private float bulletSpeed = 45f;
+    private float normalSpeed = 45f; 
     private float dashSpeed = 80f;
     private float horiTurnSpeed = 150f;
     private float vertTurnSpeed = 100f;
-    private float triggerTurnMultiply = 1.8f;
+    private float triggerTurnMultiply = 1.6f;
 
     [Header("Tilt Limits")]
     public float minTilt = -45f;
@@ -38,14 +43,14 @@ public class BulletScript : MonoBehaviour
     public float currentYaw;
     private float currentTilt;
 
-
-
+    /*
     [Header("Dodge")]
     private float dodgeSpeed = 200f;
     private float dodgeDuration = 0.1f;
     private float dodgeCooldown = 0.5f;
 
     private bool canDodge = true;
+    */
 
     [SerializeField] private GameManager gameManager;
     [SerializeField] private ScoreManager scoreManager;
@@ -53,6 +58,27 @@ public class BulletScript : MonoBehaviour
     private bool isFalling = false;
 
     public GameObject HitEffect;
+
+
+
+    [Header("Out of Bounds")]
+    [SerializeField] private float timeBeforeDeath = 3f;
+    private float outOfBoundsTimer = 0f;
+    private bool isOutOfBounds = false;
+
+    // Tracks overlapping Border triggers
+    private HashSet<Collider> borderColliders = new HashSet<Collider>();
+
+    private OutOfBoundsManager outOfBoundsManager;
+
+    [Header("Gas Meter")]
+    private float gasMeter = 30f;
+    private float maxGasMeter = 30f;
+
+    [SerializeField] private Image radialIndicatorUI = null;
+    private float gasMultiplier = 1f;
+
+    [SerializeField] private LevelManager levelManager;
 
 
     void Start()
@@ -64,7 +90,7 @@ public class BulletScript : MonoBehaviour
         myMoveAction = InputSystem.actions.FindAction("Move");
         LTurnAction = InputSystem.actions.FindAction("LeftTurn");
         RTurnAction = InputSystem.actions.FindAction("RightTurn");
-        dodgeAction = InputSystem.actions.FindAction("Dodge");
+        //dodgeAction = InputSystem.actions.FindAction("Dodge");
         dashAction = InputSystem.actions.FindAction("Dash");
         //shootAction = InputSystem.actions.FindAction("Shoot");
 
@@ -87,14 +113,54 @@ public class BulletScript : MonoBehaviour
             scoreManager = FindFirstObjectByType<ScoreManager>();
         }
 
+        radialIndicatorUI = GameObject.FindGameObjectWithTag("GasMeter").GetComponent<Image>();
+
         HitEffect.SetActive(false);
+
+        outOfBoundsManager = FindFirstObjectByType<OutOfBoundsManager>();
+
+        gasMeter = maxGasMeter;
     }
 
     void Update()
     {
+
+        // Out of bounds timer
+        if (isOutOfBounds && !isFalling)
+        {
+            outOfBoundsTimer += Time.deltaTime;
+
+            if (outOfBoundsTimer >= timeBeforeDeath)
+            {
+                isOutOfBounds = false;
+                outOfBoundsManager?.ExitOutOfBounds();
+                borderColliders.Clear();
+
+                gameManager.bulletHit = true;
+                BeginFall();
+            }
+        }
+
+
+
+        gasMeter -= Time.deltaTime * gasMultiplier;
+        gasMeter = Mathf.Clamp(gasMeter, 0f, maxGasMeter);
+
+        radialIndicatorUI.fillAmount = gasMeter / maxGasMeter;
+
+        if (gasMeter <= 0f)
+        {
+            gameManager.bulletHit = true;
+            BeginFall();
+        }
+
+        
+
+
         if (isFalling) return;
 
         Vector2 moveInput = myMoveAction.ReadValue<Vector2>();
+
         LTurnHeld = LTurnAction.IsPressed();
         RTurnHeld = RTurnAction.IsPressed();
         DashHeld = dashAction.IsPressed();
@@ -115,6 +181,7 @@ public class BulletScript : MonoBehaviour
         if (!LTurnHeld && !RTurnHeld)
         {
             currentYaw += moveInput.x * horiTurnSpeed * Time.deltaTime;
+            gasMultiplier = 1f;
         }
 
         currentYaw = Mathf.Repeat(currentYaw, 360f);
@@ -127,20 +194,48 @@ public class BulletScript : MonoBehaviour
 
         //Quaternion targetRotation = Quaternion.Euler(currentTilt, currentYaw, 0f);
 
-
+        /*
         if (dodgeAction.WasPressedThisFrame() && canDodge)
         {
             float dodgeDirection = dodgeAction.ReadValue<float>();
             StartCoroutine(Dodge(dodgeDirection));
-        }
+        }*/
 
         if (DashHeld)
         {
             bulletSpeed = dashSpeed;
+            gasMultiplier = 1.2f;
         }
         if (!DashHeld)
         {
             bulletSpeed = normalSpeed;
+            gasMultiplier = 1f;
+        }
+
+
+
+        if (LTurnHeld || RTurnHeld)
+        {
+            gasMultiplier = 1.2f;
+            radialIndicatorUI.color = Color.yellow;
+        }
+
+        if (DashHeld)
+        {
+            gasMultiplier = 1.2f;
+            radialIndicatorUI.color = Color.yellow;
+        }
+
+        if ((LTurnHeld || RTurnHeld) && DashHeld)
+        {
+            gasMultiplier = 1.4f;
+            radialIndicatorUI.color = Color.orange;
+        }
+
+        if (!LTurnHeld && !RTurnHeld && !DashHeld)
+        {
+            gasMultiplier = 1f;
+            radialIndicatorUI.color = Color.white;
         }
 
         // Always move forward
@@ -151,6 +246,7 @@ public class BulletScript : MonoBehaviour
     {
         if (isFalling) return;
 
+        //applies tilt
         Quaternion targetRotation = Quaternion.Euler(
             currentTilt,
             currentYaw,
@@ -212,14 +308,51 @@ public class BulletScript : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
+        // Out of bounds detection
+        if (other.CompareTag("Border"))
+        {
+            // Only start timer on first entry
+            if (borderColliders.Add(other) && !isOutOfBounds)
+            {
+                isOutOfBounds = true;
+                outOfBoundsTimer = 0f;
+
+                outOfBoundsManager?.EnterOutOfBounds();
+            }
+        }
+
+        // Obstacle detection
         if (other.CompareTag("Obstacle"))
         {
             gameManager.bulletHit = true;
             BeginFall();
         }
 
+        if (other.CompareTag("Mom"))
+        {
+            gameManager.bulletHit = true;
+            gameManager.momKill = true;
+            BeginFall();
+        }
     }
 
+    void OnTriggerExit(Collider other)
+    {
+        if (!other.CompareTag("Border")) return;
+
+        borderColliders.Remove(other);
+
+        // Only exit when no Border triggers remain
+        if (borderColliders.Count == 0)
+        {
+            isOutOfBounds = false;
+            outOfBoundsTimer = 0f;
+
+            outOfBoundsManager?.ExitOutOfBounds();
+        }
+    }
+
+    /*
     IEnumerator Dodge(float direction)
     {
         canDodge = false;
@@ -239,6 +372,7 @@ public class BulletScript : MonoBehaviour
 
         canDodge = true;
     }
+    */
 
     public void BeginFall()
     {
@@ -259,5 +393,13 @@ public class BulletScript : MonoBehaviour
         yield return new WaitForSeconds(.5f);
 
         HitEffect.SetActive(false);
+    }
+
+    public void DieOutOfBounds()
+    {
+        if (isFalling) return;
+
+        gameManager.bulletHit = true;
+        BeginFall();
     }
 }

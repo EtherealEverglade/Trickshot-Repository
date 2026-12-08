@@ -6,6 +6,9 @@ TagManager:
   tags:
   - Target
   - Obstacle
+  - Border
+  - GasMeter
+  - Mom
   layers:
   - Default
   - TransparentFX

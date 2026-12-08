@@ -1,3 +1,4 @@
+
 using System.Collections;
 using UnityEngine;
 using TMPro;
@@ -7,7 +8,9 @@ public class ScoreManager : MonoBehaviour
 {
     public int scoreTotal = 0;
     public int scoreTotalRun = 0;
+    public int scoreTotalNoCombo = 0;
     public float scoreMultiplier = 1f;
+    public int totalPoints = 0;
 
     public TMP_Text ScoreHUD;
     public TMP_Text ScoreTotalHUD;
@@ -22,79 +25,94 @@ public class ScoreManager : MonoBehaviour
     [SerializeField] private RectTransform scorePopupSpawnPoint;
     [SerializeField] private RectTransform popupParent;
 
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
+    private Coroutine scoreAnimation;
+
     void Start()
     {
-        levelManager.UpdateStars(scoreTotal);
+        multiplier.text = "x1";
         ScoreRunText();
         ScoreTotalText();
     }
 
-    // Update is called once per frame
-    void Update()
-    {
-        
-    }
-
     public void AddScore(int targetPoints)
     {
-        displayScore = scoreTotalRun;
+        levelManager.TargetHit();
 
-        int pointsEarned = Mathf.RoundToInt(
-            targetPoints * scoreMultiplier
+        // Remember the score before this hit
+        int previousScore = scoreTotalRun;
+
+        // Add the new raw points
+        scoreTotalNoCombo += targetPoints;
+
+        // Calculate the entire run score using the CURRENT multiplier
+        scoreTotalRun = Mathf.RoundToInt(
+            scoreTotalNoCombo * scoreMultiplier
         );
 
-        scoreTotalRun += pointsEarned;
+        // Calculate the difference for the popup
+        int pointsEarned = scoreTotalRun - previousScore;
 
-        ScorePopup popup = Instantiate(
-            scorePopupPrefab,
-            popupParent
-        );
-
+        ScorePopup popup = Instantiate(scorePopupPrefab, popupParent);
         popup.GetComponent<RectTransform>().position =
             scorePopupSpawnPoint.position;
 
         popup.Setup(pointsEarned);
 
+        // Animate toward the new score
+        if (scoreAnimation != null)
+        {
+            StopCoroutine(scoreAnimation);
+        }
+
+        displayScore = previousScore;
+        scoreAnimation = StartCoroutine(AnimateScoreRoutine(scoreTotalRun));
+
+        // Increase multiplier for the NEXT hit
         IncreaseMultiplier();
 
-        StartCoroutine(AnimateScoreRoutine());
+        ScoreTotalText();
     }
 
     public void IncreaseMultiplier()
     {
-        if (scoreMultiplier < 3)
-        {
-            scoreMultiplier += .2f;
+        scoreMultiplier = Mathf.Min(scoreMultiplier + 0.2f, 3f);
 
-            multiplier.text = "x" + scoreMultiplier.ToString();
-        }
+        multiplier.text = "x" + scoreMultiplier.ToString("0.0");
     }
 
     public void ResetMultiplier()
     {
         scoreMultiplier = 1f;
-
-        multiplier.text = "x" + scoreMultiplier.ToString();
+        multiplier.text = "x1";
     }
 
-    private IEnumerator AnimateScoreRoutine()
+    private IEnumerator AnimateScoreRoutine(int finalScore)
     {
         float elapsed = 0f;
-        float duration = .5f;
-
+        float duration = 0.5f;
         float startPoints = displayScore;
 
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
-            displayScore = (int)Mathf.Lerp(startPoints, scoreTotalRun, elapsed / duration);
+
+            displayScore = (int)Mathf.Lerp(
+                startPoints,
+                finalScore,
+                elapsed / duration
+            );
 
             levelManager.UpdateStars(displayScore + scoreTotal);
+            levelManager.SetPoints(displayScore + scoreTotal);
             ScoreRunText();
 
             yield return null;
         }
+
+        displayScore = finalScore;
+        ScoreRunText();
+
+        scoreAnimation = null;
     }
 
     public void ScoreRunText()
@@ -104,24 +122,30 @@ public class ScoreManager : MonoBehaviour
 
     public void ScoreTotalText()
     {
-        int totalPoints = scoreTotal + scoreTotalRun;
+        totalPoints = scoreTotal + scoreTotalRun;
 
         ScoreTotalHUD.text = totalPoints.ToString();
         ScoreTotalScreen.text = totalPoints.ToString();
-
-        levelManager.SetPoints(totalPoints);
-        levelManager.UpdateStars(totalPoints);
     }
 
     public void ScoreRunReset()
     {
-        displayScore = 0;
-        
+        if (scoreAnimation != null)
+        {
+            StopCoroutine(scoreAnimation);
+            scoreAnimation = null;
+        }
+
+        // Bank the multiplied run score
         scoreTotal += scoreTotalRun;
 
+        // Clear current run
         scoreTotalRun = 0;
+        scoreTotalNoCombo = 0;
+        displayScore = 0;
 
         ResetMultiplier();
+
         ScoreRunText();
         ScoreTotalText();
     }

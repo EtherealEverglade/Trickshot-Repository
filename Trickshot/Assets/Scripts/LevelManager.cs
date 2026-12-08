@@ -15,7 +15,9 @@ public class LevelManager : MonoBehaviour
     [SerializeField] private GameObject[] filledStars;
 
     public Slider slider;
+    [SerializeField] private GameManager gameManager;
 
+    public int targetsRemaining;
 
     void Start()
     {
@@ -29,6 +31,8 @@ public class LevelManager : MonoBehaviour
         TargetScript[] targets =
             FindObjectsByType<TargetScript>(FindObjectsSortMode.None);
 
+        targetsRemaining = targets.Length;
+
         int totalPossiblePoints = 0;
 
         foreach (TargetScript target in targets)
@@ -36,12 +40,10 @@ public class LevelManager : MonoBehaviour
             if (target.data != null)
             {
                 totalPossiblePoints += target.data.points;
-
-                
             }
         }
 
-        totalPossiblePoints = Mathf.RoundToInt(totalPossiblePoints * 1.5f);
+        totalPossiblePoints = Mathf.RoundToInt(totalPossiblePoints * 2f);
 
         // Generate star thresholds from the level's total points
         starThresholds[0] =
@@ -67,7 +69,15 @@ public class LevelManager : MonoBehaviour
             );
         }
 
-        SetPoints(currentScore);
+        // Check if the player has earned all three stars
+        if (currentScore >= starThresholds[2])
+        {
+            gameManager.threeStarsEarned = true;
+        }
+        else
+        {
+            gameManager.threeStarsEarned = false;
+        }
     }
 
 
@@ -82,5 +92,16 @@ public class LevelManager : MonoBehaviour
     public void SetPoints(int points)
     {
         slider.value = points;
+    }
+
+    public void TargetHit()
+    {
+        targetsRemaining--;
+
+        if (targetsRemaining <= 0)
+        {
+            targetsRemaining = 0;
+            gameManager.allTargetsHit = true;
+        }
     }
 }
